@@ -58,10 +58,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 const gName = g => g === 'K' ? 'Kadın' : g === 'E' ? 'Erkek' : '';
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-function av(n, size) {
-  const h = hue(n), st = size ? ` style="width:${size}px;height:${size}px"` : '';
-  return `<svg class="av"${st} viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" fill="hsl(${h} 55% 58%)"/><path d="M14 22 L20 6 L28 18Z M50 22 L44 6 L36 18Z" fill="hsl(${h} 45% 40%)"/><ellipse cx="32" cy="36" rx="20" ry="17" fill="hsl(${h} 70% 90%)"/><path d="M12 30 Q32 18 52 30 Q50 40 40 38 Q32 34 24 38 Q14 40 12 30Z" fill="#0d3b47" opacity=".88"/><circle cx="23" cy="31" r="3" fill="#fff"/><circle cx="41" cy="31" r="3" fill="#fff"/><ellipse cx="32" cy="45" rx="4" ry="3" fill="hsl(${h} 45% 35%)"/></svg>`;
-}
+function av(n, size) { return window.tkAvatar(n, size); }
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); document.body.classList.toggle('in-chat', id === 's-chat'); window.scrollTo({ top: 0 }); fitScreen(); }
 // Tam ekran: sohbet ekranı telefonun görünen yüksekliğine (klavye açıkken de) oturur
 function fitScreen() {
