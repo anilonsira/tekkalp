@@ -97,6 +97,7 @@ function goHome() {
   if (on('s-chat') || on('s-qs')) return sheet('<h3>Sohbetin devam ediyor</h3><p>Ana sayfaya dönmek için önce bu sohbeti bitirmen gerekiyor.</p>', [['Sohbete dön', closeSheet, 'btn'], ['Sohbeti bitir', () => { closeSheet(); askEnd(); }]]);
   if (on('s-wait')) return sheet('<h3>Arama durdurulsun mu?</h3>', [['Aramaya devam et', closeSheet, 'btn'], ['Aramayı durdur', () => { closeSheet(); $('cancelWait').click(); }]]);
   closeSheet();
+  if (!ST || !ST.profile) { if (on('s-gate')) return show('s-intro'); }
   if (ST && ST.profile && ST.profile.gender && !ST.profile.banned_until && on('s-search') === false && !on('s-profile')) { renderSearch(); show('s-search'); return; }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -118,6 +119,19 @@ function ding(kind) {
 function bumpUnread() { if (!document.hidden) return; unread++; document.title = `(${unread}) Tek Kalbim`; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { unread = 0; document.title = 'Tek Kalbim'; } });
 $('masks').innerHTML = ['Neşeli Tilki', 'Uykulu Penguen', 'Meraklı Baykuş'].map(n => `<span class="bob">${av(n)}</span>`).join('');
+// ---------- Tanıtım sayfası ----------
+$('introMasks').innerHTML = ['Âşık Aslan', 'Neşeli Tavşan', 'Utangaç Panda'].map(n => `<span class="bob">${av(n)}</span>`).join('');
+const FI = (p, c = '#0d3b47') => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const FEATS = [
+  [FI('<path d="M3 10c3-3 6-3 9 0 3-3 6-3 9 0-1 4-4 6-6 6-1.5 0-2.4-1-3-2-.6 1-1.5 2-3 2-2 0-5-2-6-6Z"/><circle cx="8" cy="11" r="1" fill="#0d3b47"/><circle cx="16" cy="11" r="1" fill="#0d3b47"/>'), 'Rumuzla tanış', 'Seni yalnızca rumuzun ve sevimli hayvanınla görürler. Ad, fotoğraf, telefon numarası yok.'],
+  [FI('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/>', '#1f7f78'), 'Ne aradığını söyle', 'Evlilik, uzun süreli ilişki ya da sadece arkadaşlık. Aynı şeyi arayanlarla önce sen eşleşirsin.'],
+  [FI('<path d="M4 5h16v11H9l-5 4Z"/><path d="M9 9h6M9 12h4"/>', '#ff6b5a'), 'Sorularla aç', 'Sohbet hazır sorularla başlar. İlk cümleyi düşünmek zorunda kalmazsın.'],
+  [HEART(26), 'Tek arkadaş', 'Aynı anda yalnızca bir arkadaşın olur. Kimse kimseyi oyalamaz, kimse kimseyi aldatmaz.'],
+  [ENVELOPE(26), 'Kalp ve mektup', 'Arkadaşına günde bir kalp ve bir mektup gönderebilirsin. Mektuplar ertesi sabah açılır.'],
+  [FI('<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6Z"/><path d="m9 12 2 2 4-4"/>', '#1f7f78'), 'Güvende kal', 'Telefon, adres, küfür ve hakaret otomatik gizlenir. Şikâyetler tek tek incelenir.']
+];
+$('feats').innerHTML = FEATS.map(f => `<div class="feat"><span class="fi">${f[0]}</span><div><b>${esc(f[1])}</b><p>${esc(f[2])}</p></div></div>`).join('');
+document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (!g) return; show(g.dataset.go === 'gate' ? 's-gate' : 's-intro'); });
 
 // ---------- Bağlantı ----------
 const CFG = window.TK_CONFIG || {};
@@ -132,7 +146,7 @@ async function loadKulis() { try { KL = await rpc('kulis'); } catch { KL = null;
 async function route() {
   if (store.get('tk_u18') === '1') return show('s-minor');
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) { $('deleteMe').hidden = true; return show('s-gate'); }
+  if (!session) { $('deleteMe').hidden = true; return show('s-intro'); }
   ME = session.user.id; $('deleteMe').hidden = false;
   // Not: supabase-js isteği ancak sonucu beklenince gönderir; bu yüzden then/await şart
   const ping = () => sb.rpc('ping').then(() => {}, () => {});
@@ -221,7 +235,7 @@ function renderSearch() {
   $('liveBar').innerHTML = KL ? `<span>Şu an <b>${KL.online}</b> kişi çevrimiçi</span>` : '';
   $('liveBar').hidden = !KL;
   renderPushBox(); renderInstallBox();
-  renderFriend();
+  renderFriend(); renderModes();
 }
 $('editTags').onclick = () => {
   const set = new Set(ST.profile.interests || []);
@@ -240,6 +254,7 @@ let intentGate = false;
 $('editIntent').onclick = () => askIntent(false);
 $('wantRange').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; const r = b.dataset.r; want.r.has(r) ? want.r.delete(r) : want.r.add(r); store.set('tk_wr', JSON.stringify([...want.r])); renderSearch(); });
 function renderFriend() {
+  queueMicrotask(() => { if (ST && ST.profile) renderModes(); });
   const box = $('friendBox'), p = ST.profile, f = ST.friend, k = KL || {};
   box.classList.toggle('has', !!f);
   if (!f) {
@@ -298,6 +313,22 @@ async function readLetter(id, nick) {
     const l = (KL && KL.letters || []).find(x => x.id === id); if (l && !l.opened) { l.opened = true; renderFriend(); }
   } catch (e) { info('Olmadı', errMsg(e)); }
 }
+// Kulis: Arkadaşım / Yeni biriyle tanış
+let homeMode = store.get('tk_mode');
+const RADAR = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#1f7f78" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="#1f7f78"/><path d="M12 12 18 6"/></svg>`;
+function renderModes() {
+  const f = ST.friend, k = KL || {}, p = ST.profile;
+  const mode = homeMode === 'friend' || homeMode === 'new' ? homeMode : (f ? 'friend' : 'new');
+  $('mFriendIco').innerHTML = f ? av(f.nick, 42) : HEART(26);
+  $('mFriendSub').textContent = f ? f.nick : (p.friend_cooldown_until ? 'Hakkın beklemede' : 'Henüz arkadaşın yok');
+  const fresh = (k.letters || []).filter(l => !l.opened).length;
+  $('mFriendDot').hidden = !(f && (k.hearts_new || fresh));
+  $('mNewIco').innerHTML = RADAR;
+  $('mNewSub').textContent = p.matches_left > 0 ? `Bugün ${p.matches_left} eşleşme hakkın var` : 'Bugünkü hakların bitti';
+  $('mFriend').setAttribute('aria-selected', mode === 'friend'); $('mNew').setAttribute('aria-selected', mode === 'new');
+  $('pFriend').hidden = mode !== 'friend'; $('pNew').hidden = mode !== 'new';
+}
+$('modes').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; homeMode = b.dataset.m; store.set('tk_mode', homeMode); renderModes(); };
 let waitTimer = null;
 $('searchGo').onclick = () => {
   if (!(ST.profile.intents && ST.profile.intents.length)) return askIntent(true);
@@ -504,7 +535,7 @@ $('sendForm').onsubmit = async e => {
     const r = await rpc('send_message', { p_chat: CH.id, p_body: v, p_answer_to: answeringQ });
     $('msgIn').value = ''; answeringQ = null; $('answering').hidden = true;
     await fetchMsgs();
-    if (r && r.filtered) sys('Kişisel bilgi veya bağlantı içerdiği için mesajının bir kısmı gizlendi.');
+    if (r && r.filtered) sys('Kişisel bilgi, bağlantı ya da uygun olmayan söz içerdiği için mesajının bir kısmı gizlendi.');
     await refresh(); if (ST.chat) renderChat();
   } catch (err) { info('Gönderilemedi', errMsg(err)); }
   $('sendBtn').disabled = false;
@@ -628,7 +659,7 @@ async function uploadVoice(blob, sec) {
 
 // ---------- Verilerimi sil ----------
 $('deleteMe').onclick = () => sheet(`<h3>Tüm verilerin silinsin mi?</h3><p>Rumuzun, arkadaşın, sohbetlerin ve tercihlerin kalıcı olarak silinir. Bu işlem geri alınamaz.</p>`,
-  [['Evet, kalıcı olarak sil', async () => { closeSheet(); try { await removeVoices(); leaveChatLocal(); await rpc('delete_me'); await sb.auth.signOut(); show('s-gate'); info('Verilerin silindi', ''); $('deleteMe').hidden = true; } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]]);
+  [['Evet, kalıcı olarak sil', async () => { closeSheet(); try { await removeVoices(); leaveChatLocal(); await rpc('delete_me'); await sb.auth.signOut(); show('s-intro'); info('Verilerin silindi', ''); $('deleteMe').hidden = true; } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]]);
 
 // ---------- Hukuki metinler ----------
 // Hukuki metinler. Veri sorumlusu bilgileri (VS_AD, VS_EPOSTA) yayından önce doldurulur.
