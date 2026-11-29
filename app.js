@@ -362,6 +362,11 @@ function renderModes() {
   $('pFriend').hidden = mode !== 'friend'; $('pNew').hidden = mode !== 'new';
 }
 $('modes').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; homeMode = b.dataset.m; store.set('tk_mode', homeMode); renderModes(); };
+// Arayışı farklı olanlarla eşleşme izni (varsayılan kapalı)
+let anyIntent = store.get('tk_any') === '1';
+$('anyIntent').checked = anyIntent;
+$('anyIntent').onchange = () => { anyIntent = $('anyIntent').checked; store.set('tk_any', anyIntent ? '1' : ''); };
+$('anyNow').onclick = () => { anyIntent = true; store.set('tk_any', '1'); $('anyIntent').checked = true; $('anyHint').hidden = true; };
 let waitTimer = null;
 $('searchGo').onclick = () => {
   if (!(ST.profile.intents && ST.profile.intents.length)) return askIntent(true);
@@ -378,12 +383,12 @@ function startWaiting() {
     if (!$('s-wait').classList.contains('on')) return clearInterval(window.__waitClock);
     const s = Math.floor((Date.now() - started) / 1000);
     $('waitClock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    $('waitHint').hidden = s < 45;
+    $('waitHint').hidden = s < 45; $('anyHint').hidden = anyIntent;
   }, 1000);
   $('waitClock').textContent = '0:00'; $('waitHint').hidden = true;
   const tick = async () => {
     try {
-      const id = await rpc('find_match', { p_want_gender: want.g, p_want_ranges: [...want.r] });
+      const id = await rpc('find_match', { p_want_gender: want.g, p_want_ranges: [...want.r], p_any_intent: anyIntent });
       if (id) { waitTimer = null; clearInterval(window.__waitClock); ding('match'); bumpUnread(); return enterChat(id); }
     } catch (e) { waitTimer = null; await refresh().catch(() => {}); renderSearch(); show('s-search'); return info('Arama durdu', errMsg(e)); }
     if (waitTimer !== null) waitTimer = setTimeout(tick, 3000);
