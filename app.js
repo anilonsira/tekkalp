@@ -685,7 +685,7 @@ const DOCS = {
 <h4>4. Hukuki sebepler</h4><p>KVKK m.5/2 kapsamında: hizmet sözleşmesinin kurulması ve ifası (c), hukuki yükümlülüğün yerine getirilmesi (ç), bir hakkın tesisi, kullanılması veya korunması (e) ve temel hak ve özgürlüklerine zarar vermemek kaydıyla meşru menfaatimiz (f).</p>
 <h4>5. Toplama yöntemi</h4><p>Veriler, siteyi kullanırken senin beyanınla ve sistem tarafından otomatik olarak, elektronik ortamda toplanır.</p>
 <h4>6. Kimlere aktarıyoruz?</h4><ul>
-<li><b>Altyapı hizmet sağlayıcıları:</b> veritabanı ve dosya depolama için Supabase (sunucular Almanya'da), sitenin yayını için GitHub (ABD). Bu aktarımlar KVKK m.9 kapsamında yurt dışına aktarım niteliğindedir.</li>
+<li><b>Altyapı hizmet sağlayıcıları:</b> veritabanı ve dosya depolama için Supabase (sunucular Almanya'da), sitenin yayını için Vercel (ABD), sitenin kaynak dosyalarının saklanması için GitHub (ABD). Bu aktarımlar KVKK m.9 kapsamında yurt dışına aktarım niteliğindedir.</li>
 <li><b>Bildirim servisleri:</b> bildirimleri açarsan, bildirimin cihazına ulaşması için telefonunun ya da tarayıcının bildirim servisine (Apple, Google, Mozilla gibi) şifreli bildirim iletilir. Bildirimde mesaj içeriği bulunmaz.</li>
 <li><b>Yetkili kamu kurum ve kuruluşları:</b> yalnızca mevzuatın gerektirdiği hallerde ve resmi talep üzerine.</li></ul>
 <p>Verilerini reklam amacıyla kullanmayız, satmayız ve üçüncü kişilerle paylaşmayız.</p>
