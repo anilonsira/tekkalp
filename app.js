@@ -27,8 +27,9 @@ const INTENTS = [
   ['yavas', 'Yavaş ilerlemek istiyorum', 'Önce tanışmak, acele etmeden', 'Yavaş ilerlemek'],
   ['arkadas', 'Sadece arkadaşlık arıyorum', 'Sohbet edecek, dertleşecek biri', 'Arkadaşlık'],
   ['hazir_degil', 'Henüz ilişkiye hazır değilim', 'Şimdilik sadece tanışmak istiyorum', 'Henüz hazır değil']];
-const intentShort = v => (INTENTS.find(i => i[0] === v) || [])[3] || '';
-const intentLong = v => (INTENTS.find(i => i[0] === v) || [])[1] || '';
+const MAX_INTENTS = 2;
+const intentShort = arr => (arr || []).map(v => (INTENTS.find(i => i[0] === v) || [])[3]).filter(Boolean).join(' · ');
+const intentLong = arr => (arr || []).map(v => (INTENTS.find(i => i[0] === v) || [])[1]).filter(Boolean).join(' · ');
 const LETTER_MIN = 20, LETTER_MAX = 1500;
 const HEART = (s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="M12 21s-8.5-5.1-8.5-11.2C3.5 6.6 5.8 4.5 8.4 4.5c1.6 0 2.9.8 3.6 2.1.7-1.3 2-2.1 3.6-2.1 2.6 0 4.9 2.1 4.9 5.3C20.5 15.9 12 21 12 21Z" fill="#e8152b"/></svg>`;
 const ENVELOPE = (s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6.5L20.5 7"/></svg>`;
@@ -49,7 +50,7 @@ const ERR = {
   TOO_MANY_SIGNUPS: 'Bu bağlantıdan bugün çok fazla hesap açıldı. Yarın tekrar dene.',
   ALREADY_TODAY: 'Bunu bugün zaten gönderdin. Yarın yeniden gönderebilirsin.',
   BAD_LETTER: `Mektup en az ${LETTER_MIN}, en fazla ${LETTER_MAX} karakter olabilir.`,
-  BAD_INTENT: 'Ne aradığını listeden seç.', NOT_FOUND: 'Bu mektup artık yok.'
+  BAD_INTENT: `Ne aradığını listeden seç (en az 1, en fazla ${MAX_INTENTS}).`, NO_INTENT: 'Eşleşme aramadan önce ne aradığını seçmelisin.', NOT_FOUND: 'Bu mektup artık yok.'
 };
 
 // ---------- Kısayollar ----------
@@ -84,8 +85,8 @@ function sheet(html, acts, after) {
 }
 const closeSheet = () => $('veil').classList.remove('on');
 const info = (title, text) => sheet(`<h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}`, [['Tamam', closeSheet, 'btn']]);
-$('veil').addEventListener('click', e => { if (e.target === $('veil')) closeSheet(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+$('veil').addEventListener('click', e => { if (e.target === $('veil') && !intentGate) closeSheet(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !intentGate) closeSheet(); });
 
 const LOGO = '<svg viewBox="0 0 64 64" width="32" height="32" aria-hidden="true"><defs><linearGradient id="tkg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff2a3a"/><stop offset="1" stop-color="#b8001c"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="#0d3b47"/><path d="M32 56C32 56 6 41 6 22.5 6 13.5 12.8 7 21 7c5 0 9 2.6 11 6.8C34 9.6 38 7 43 7c8.2 0 15 6.5 15 15.5C58 41 32 56 32 56Z" fill="url(#tkg)"/><path d="M13.5 18.5c1.6-4.2 5-6.3 9-6.3" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="26" r="5.2" fill="#0d3b47"/><path d="M29.3 29.5h5.4l1.7 11.5h-8.8z" fill="#0d3b47"/></svg>';
 $('brand').innerHTML = LOGO + 'Tek Kalbim';
@@ -133,7 +134,10 @@ async function route() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { $('deleteMe').hidden = true; return show('s-gate'); }
   ME = session.user.id; $('deleteMe').hidden = false;
-  if (!window.__ping) { window.__ping = setInterval(() => sb.rpc('ping'), 30000); sb.rpc('ping'); }
+  // Not: supabase-js isteği ancak sonucu beklenince gönderir; bu yüzden then/await şart
+  const ping = () => sb.rpc('ping').then(() => {}, () => {});
+  if (!window.__ping) window.__ping = setInterval(ping, 30000);
+  await ping();
   if (!window.__homePoll) window.__homePoll = setInterval(homePoll, 12000);
   try { await refresh(); } catch (e) { return info('Bağlantı sorunu', errMsg(e)); }
   const p = ST.profile;
@@ -143,6 +147,7 @@ async function route() {
   if (ST.chat) return enterChat(ST.chat.id);
   if (ST.in_queue) return startWaiting();
   await loadKulis(); renderSearch(); show('s-search');
+  if (!(p.intents && p.intents.length)) askIntent(true);
 }
 
 // ---------- Giriş kapısı ----------
@@ -171,7 +176,7 @@ $('gateGo').onclick = async () => {
 };
 
 // ---------- Profil ----------
-let pickedGender = null, pickedIntent = null;
+let pickedGender = null, pickedIntent = null; // pickedIntent: Set
 function renderProfile() {
   const p = ST.profile;
   $('myRange').textContent = p.age_range + ' (doğum tarihinden otomatik belirlendi)';
@@ -180,12 +185,13 @@ function renderProfile() {
   $('reroll').disabled = !p.rerolls_left;
   if (!profTags) profTags = new Set(p.interests || []);
   renderTagPicker($('profTags'), profTags);
-  if (!pickedIntent) pickedIntent = p.intent || null;
-  renderIntentPicker($('myIntent'), pickedIntent, v => { pickedIntent = v; $('profGo').disabled = !(pickedGender && pickedIntent); });
+  if (!pickedIntent) pickedIntent = new Set(p.intents || []);
+  renderIntentPicker($('myIntent'), pickedIntent, () => { $('profGo').disabled = !(pickedGender && pickedIntent.size); });
 }
-function renderIntentPicker(box, cur, cb) {
-  box.innerHTML = INTENTS.map(i => `<button type="button" aria-pressed="${i[0] === cur}" data-i="${i[0]}">${esc(i[1])}<small>${esc(i[2])}</small></button>`).join('');
-  box.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; box.querySelectorAll('[data-i]').forEach(x => x.setAttribute('aria-pressed', x === b)); cb(b.dataset.i); };
+function renderIntentPicker(box, set, cb) {
+  box.innerHTML = INTENTS.map(i => `<button type="button" aria-pressed="${set.has(i[0])}" data-i="${i[0]}" ${!set.has(i[0]) && set.size >= MAX_INTENTS ? 'disabled' : ''}>${esc(i[1])}<small>${esc(i[2])}</small></button>`).join('')
+    + `<p class="small muted" style="margin:0">${set.size ? `${set.size} / ${MAX_INTENTS} seçildi` : `En az 1, en fazla ${MAX_INTENTS} tane seç.`}</p>`;
+  box.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; const v = b.dataset.i; set.has(v) ? set.delete(v) : set.size < MAX_INTENTS && set.add(v); renderIntentPicker(box, set, cb); cb && cb(set); };
 }
 let profTags = null;
 function renderTagPicker(box, set) {
@@ -195,9 +201,9 @@ function renderTagPicker(box, set) {
 const tagLine = arr => arr && arr.length ? arr.join(' · ') : '';
 $('reroll').onclick = async () => { try { ST = await rpc('reroll_nick'); renderProfile(); } catch (e) { info('Olmadı', errMsg(e)); } };
 function seg(el, cb) { el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); cb(b.dataset.v); }); }
-seg($('myGender'), v => { pickedGender = v; $('profGo').disabled = !(pickedGender && pickedIntent); });
+seg($('myGender'), v => { pickedGender = v; $('profGo').disabled = !(pickedGender && pickedIntent && pickedIntent.size); });
 $('profGo').onclick = () => sheet(`<h3>${gName(pickedGender)} olarak devam edilsin mi?</h3><p>Cinsiyet seçimin sonradan değiştirilemez.</p>`,
-  [['Evet, devam et', async () => { closeSheet(); try { await rpc('set_interests', { p_tags: [...(profTags || [])] }); await rpc('set_intent', { p_intent: pickedIntent }); ST = await rpc('set_gender', { p_gender: pickedGender }); route(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]]);
+  [['Evet, devam et', async () => { closeSheet(); try { await rpc('set_interests', { p_tags: [...(profTags || [])] }); await rpc('set_intent', { p_intents: [...pickedIntent] }); ST = await rpc('set_gender', { p_gender: pickedGender }); route(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]]);
 
 // ---------- Arama ----------
 let savedR = null; try { savedR = JSON.parse(store.get('tk_wr') || 'null'); } catch {}
@@ -211,7 +217,7 @@ function renderSearch() {
   $('searchGo').disabled = !want.r.size;
   $('daily').textContent = `Bugün kalan eşleşme hakkın: ${p.matches_left} / ${DAILY}`;
   $('myTags').textContent = tagLine(p.interests) || 'Henüz seçmedin. Ortak ilgi alanı olanlarla öncelikli eşleşirsin.';
-  $('myIntentTxt').textContent = intentLong(p.intent) || 'Henüz seçmedin. Seçersen aynı şeyi arayanlarla öncelikli eşleşirsin.';
+  $('myIntentTxt').textContent = intentLong(p.intents);
   $('liveBar').innerHTML = KL ? `<span>Şu an <b>${KL.online}</b> kişi çevrimiçi</span>` : '';
   $('liveBar').hidden = !KL;
   renderPushBox(); renderInstallBox();
@@ -223,12 +229,15 @@ $('editTags').onclick = () => {
     [['Kaydet', async () => { try { ST = await rpc('set_interests', { p_tags: [...set] }); closeSheet(); renderSearch(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]],
     () => renderTagPicker($('tagEdit'), set));
 };
-$('editIntent').onclick = () => {
-  let cur = ST.profile.intent || null;
-  sheet(`<h3>Burada ne arıyorsun?</h3><p class="muted small">Aynı şeyi arayanlarla öncelikli eşleşirsin. Seçimin, eşleştiğin kişiye de görünür.</p><div class="intents" id="intentEdit"></div>`,
-    [['Kaydet', async () => { if (!cur) return; try { ST = await rpc('set_intent', { p_intent: cur }); closeSheet(); renderSearch(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]],
-    () => renderIntentPicker($('intentEdit'), cur, v => { cur = v; }));
-};
+function askIntent(required) {
+  const cur = new Set(ST.profile.intents || []);
+  sheet(`<h3>Burada ne arıyorsun?</h3><p class="muted small">En fazla ${MAX_INTENTS} tane seçebilirsin. Aynı şeyi arayanlarla öncelikli eşleşirsin; seçimin eşleştiğin kişiye de görünür.</p><div class="intents" id="intentEdit"></div><p class="err" id="intentErr" hidden></p>`,
+    [['Kaydet', async () => { if (!cur.size) { $('intentErr').hidden = false; $('intentErr').textContent = 'En az bir tane seç.'; return; } try { ST = await rpc('set_intent', { p_intents: [...cur] }); closeSheet(); intentGate = false; renderSearch(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn']].concat(required ? [] : [['Vazgeç', closeSheet]]),
+    () => renderIntentPicker($('intentEdit'), cur));
+  intentGate = required;
+}
+let intentGate = false;
+$('editIntent').onclick = () => askIntent(false);
 $('wantRange').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; const r = b.dataset.r; want.r.has(r) ? want.r.delete(r) : want.r.add(r); store.set('tk_wr', JSON.stringify([...want.r])); renderSearch(); });
 function renderFriend() {
   const box = $('friendBox'), p = ST.profile, f = ST.friend, k = KL || {};
@@ -242,7 +251,7 @@ function renderFriend() {
   const on = isRecent(f.last_seen);
   const letters = k.letters || [];
   const fresh = letters.filter(l => !l.opened).length;
-  const chips = [day ? `Arkadaşlığınızın ${day}. günü` : '', f.intent ? 'Aradığı: ' + intentShort(f.intent) : '', f.common && f.common.length ? 'Ortak: ' + tagLine(f.common) : ''].filter(Boolean);
+  const chips = [day ? `Arkadaşlığınızın ${day}. günü` : '', f.intents && f.intents.length ? 'Aradığı: ' + intentShort(f.intents) : '', f.common && f.common.length ? 'Ortak: ' + tagLine(f.common) : ''].filter(Boolean);
   const notes = [];
   if (k.hearts_new) notes.push(`<div class="fnote">${HEART(22)}<span>${esc(f.nick)} sana kalp gönderdi</span></div>`);
   if (fresh) notes.push(`<div class="fnote">${ENVELOPE(22)}<span>${fresh === 1 ? 'Açılmamış bir mektubun var' : `${fresh} açılmamış mektubun var`}</span></div>`);
@@ -291,6 +300,7 @@ async function readLetter(id, nick) {
 }
 let waitTimer = null;
 $('searchGo').onclick = () => {
+  if (!(ST.profile.intents && ST.profile.intents.length)) return askIntent(true);
   if (ST.profile.matches_left <= 0) return info('Bugünkü eşleşme hakların bitti', ERR.DAILY_LIMIT);
   startWaiting();
 };
@@ -347,7 +357,7 @@ function markRead() {
   clearTimeout(readTimer);
   readTimer = setTimeout(() => {
     if (!CH) return; const upto = CH.lastPartnerId; CH.sentRead = upto;
-    sb.rpc('mark_read', { p_chat: CH.id, p_upto: upto });
+    sb.rpc('mark_read', { p_chat: CH.id, p_upto: upto }).then(() => {}, () => {});
     try { CH.channel.send({ type: 'broadcast', event: 'read', payload: { u: ME, upto } }); } catch {}
   }, 400);
 }
@@ -375,7 +385,7 @@ async function pollChat() {
 function renderChat() {
   const c = ST.chat, p = c.partner;
   if (!c.is_friend_chat && !c.my_questions) {
-    $('pAv').innerHTML = av(p.nick); $('pNick').textContent = p.nick; $('pMeta').textContent = `${gName(p.gender)} · ${p.age_range}` + (p.intent ? ' · ' + intentShort(p.intent) : '');
+    $('pAv').innerHTML = av(p.nick); $('pNick').textContent = p.nick; $('pMeta').textContent = `${gName(p.gender)} · ${p.age_range}` + (p.intents && p.intents.length ? ' · ' + intentShort(p.intents) : '');
     $('pTags').textContent = c.common && c.common.length ? 'Ortak ilgi alanlarınız: ' + tagLine(c.common) : (p.interests && p.interests.length ? 'İlgi alanları: ' + tagLine(p.interests) : '');
     if (!$('qlist').children.length) {
       qPicked = [];
@@ -389,7 +399,7 @@ function renderChat() {
   $('qlist').innerHTML = '';
   if (CH) CH.meta = { id: CH.id, nick: p.nick, friendChat: c.is_friend_chat, isFriend: c.is_friend };
   $('cAv').innerHTML = av(p.nick); $('cNick').textContent = p.nick;
-  $('cMeta').textContent = (c.is_friend_chat ? 'Arkadaşın' : `${gName(p.gender)} · ${p.age_range}` + (p.intent ? ' · ' + intentShort(p.intent) : '')) + ' · ' + seenText(p.last_seen, CH && CH.online);
+  $('cMeta').textContent = (c.is_friend_chat ? 'Arkadaşın' : `${gName(p.gender)} · ${p.age_range}` + (p.intents && p.intents.length ? ' · ' + intentShort(p.intents) : '')) + ' · ' + seenText(p.last_seen, CH && CH.online);
   $('cMeta').classList.toggle('online', !!(CH && CH.online) || isRecent(p.last_seen));
   { const m = $('cMeta'); delete m.dataset.typing; m.classList.remove('typing-now'); if (CH && CH.typingUntil > Date.now()) setTypingMeta(true); }
   $('cTags').textContent = c.common && c.common.length ? 'Ortak ilgi: ' + tagLine(c.common) : (p.interests && p.interests.length ? 'İlgi alanları: ' + tagLine(p.interests) : '');
