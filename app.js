@@ -20,6 +20,18 @@ const ROMANTIC_FROM = 16;
 // İlgi alanları (veritabanındaki _tags() listesiyle aynı olmalı)
 const TAGS = ['Müzik', 'Film & dizi', 'Kitap', 'Spor', 'Futbol', 'Fitness', 'Doğa & kamp', 'Seyahat', 'Yemek', 'Kahve', 'Oyun', 'Teknoloji', 'Sanat', 'Fotoğraf', 'Dans', 'Hayvanlar', 'Tarih', 'Psikoloji', 'Bilim', 'Moda', 'Yoga', 'Satranç', 'Gönüllülük', 'Tiyatro'];
 const MAX_TAGS = 5;
+// Niyet: ne aradığını baştan söylemek (veritabanındaki listeyle aynı olmalı)
+const INTENTS = [
+  ['evlilik', 'Evliliğe açığım', 'Doğru kişiyle ciddi ve kalıcı bir birliktelik', 'Evliliğe açık'],
+  ['uzun', 'Uzun süreli bir ilişki istiyorum', 'Kısa macera değil, emek verilen bir ilişki', 'Uzun süreli ilişki'],
+  ['yavas', 'Yavaş ilerlemek istiyorum', 'Önce tanışmak, acele etmeden', 'Yavaş ilerlemek'],
+  ['arkadas', 'Sadece arkadaşlık arıyorum', 'Sohbet edecek, dertleşecek biri', 'Arkadaşlık'],
+  ['hazir_degil', 'Henüz ilişkiye hazır değilim', 'Şimdilik sadece tanışmak istiyorum', 'Henüz hazır değil']];
+const intentShort = v => (INTENTS.find(i => i[0] === v) || [])[3] || '';
+const intentLong = v => (INTENTS.find(i => i[0] === v) || [])[1] || '';
+const LETTER_MIN = 20, LETTER_MAX = 1500;
+const HEART = (s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="M12 21s-8.5-5.1-8.5-11.2C3.5 6.6 5.8 4.5 8.4 4.5c1.6 0 2.9.8 3.6 2.1.7-1.3 2-2.1 3.6-2.1 2.6 0 4.9 2.1 4.9 5.3C20.5 15.9 12 21 12 21Z" fill="#e8152b"/></svg>`;
+const ENVELOPE = (s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6.5L20.5 7"/></svg>`;
 const REASONS = [['taciz', 'Taciz veya rahatsız edici davranış'], ['mustehcen', 'Müstehcen içerik'],
   ['18_alti', '18 yaşından küçük olduğunu düşünüyorum'], ['kisisel_bilgi', 'Kişisel bilgi isteme veya paylaşma'],
   ['dolandiricilik', 'Para, reklam veya dolandırıcılık'], ['nefret', 'Nefret söylemi veya hakaret'], ['diger', 'Diğer']];
@@ -34,7 +46,10 @@ const ERR = {
   FRIEND_SLOT_FULL: 'Tek arkadaş hakkın dolu.', FRIEND_COOLDOWN: `Arkadaşını çıkardıktan sonra ${COOLDOWN_H} saat beklemelisin.`,
   OTHER_HAS_FRIEND: 'Bu kişinin zaten bir arkadaşı var.', ALREADY_FRIENDS: 'Zaten arkadaşsınız.',
   FRIEND_BUSY: 'Arkadaşın şu an başka bir sohbette.', NO_FRIEND: 'Arkadaşın yok.',
-  TOO_MANY_SIGNUPS: 'Bu bağlantıdan bugün çok fazla hesap açıldı. Yarın tekrar dene.'
+  TOO_MANY_SIGNUPS: 'Bu bağlantıdan bugün çok fazla hesap açıldı. Yarın tekrar dene.',
+  ALREADY_TODAY: 'Bunu bugün zaten gönderdin. Yarın yeniden gönderebilirsin.',
+  BAD_LETTER: `Mektup en az ${LETTER_MIN}, en fazla ${LETTER_MAX} karakter olabilir.`,
+  BAD_INTENT: 'Ne aradığını listeden seç.', NOT_FOUND: 'Bu mektup artık yok.'
 };
 
 // ---------- Kısayollar ----------
@@ -110,9 +125,10 @@ $('masks').innerHTML = ['Neşeli Tilki', 'Uykulu Penguen', 'Meraklı Baykuş'].m
 const CFG = window.TK_CONFIG || {};
 const configured = CFG.SUPABASE_URL && !CFG.SUPABASE_URL.includes('BURAYA') && CFG.SUPABASE_ANON_KEY && !CFG.SUPABASE_ANON_KEY.includes('BURAYA');
 const sb = configured ? createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
-let ME = null, ST = null;
+let ME = null, ST = null, KL = null;
 async function rpc(name, args) { const { data, error } = await sb.rpc(name, args || {}); if (error) throw error; return data; }
 async function refresh() { ST = await rpc('my_state'); return ST; }
+async function loadKulis() { try { KL = await rpc('kulis'); } catch { KL = null; } return KL; }
 
 // ---------- Yönlendirme ----------
 async function route() {
@@ -129,7 +145,7 @@ async function route() {
   if (!p.gender) { renderProfile(); return show('s-profile'); }
   if (ST.chat) return enterChat(ST.chat.id);
   if (ST.in_queue) return startWaiting();
-  renderSearch(); show('s-search');
+  await loadKulis(); renderSearch(); show('s-search');
 }
 
 // ---------- Giriş kapısı ----------
@@ -158,7 +174,7 @@ $('gateGo').onclick = async () => {
 };
 
 // ---------- Profil ----------
-let pickedGender = null;
+let pickedGender = null, pickedIntent = null;
 function renderProfile() {
   const p = ST.profile;
   $('myRange').textContent = p.age_range + ' (doğum tarihinden otomatik belirlendi)';
@@ -167,6 +183,12 @@ function renderProfile() {
   $('reroll').disabled = !p.rerolls_left;
   if (!profTags) profTags = new Set(p.interests || []);
   renderTagPicker($('profTags'), profTags);
+  if (!pickedIntent) pickedIntent = p.intent || null;
+  renderIntentPicker($('myIntent'), pickedIntent, v => { pickedIntent = v; $('profGo').disabled = !(pickedGender && pickedIntent); });
+}
+function renderIntentPicker(box, cur, cb) {
+  box.innerHTML = INTENTS.map(i => `<button type="button" aria-pressed="${i[0] === cur}" data-i="${i[0]}">${esc(i[1])}<small>${esc(i[2])}</small></button>`).join('');
+  box.onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; box.querySelectorAll('[data-i]').forEach(x => x.setAttribute('aria-pressed', x === b)); cb(b.dataset.i); };
 }
 let profTags = null;
 function renderTagPicker(box, set) {
@@ -176,9 +198,9 @@ function renderTagPicker(box, set) {
 const tagLine = arr => arr && arr.length ? arr.join(' · ') : '';
 $('reroll').onclick = async () => { try { ST = await rpc('reroll_nick'); renderProfile(); } catch (e) { info('Olmadı', errMsg(e)); } };
 function seg(el, cb) { el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); cb(b.dataset.v); }); }
-seg($('myGender'), v => { pickedGender = v; $('profGo').disabled = false; });
+seg($('myGender'), v => { pickedGender = v; $('profGo').disabled = !(pickedGender && pickedIntent); });
 $('profGo').onclick = () => sheet(`<h3>${gName(pickedGender)} olarak devam edilsin mi?</h3><p>Cinsiyet seçimin sonradan değiştirilemez.</p>`,
-  [['Evet, devam et', async () => { closeSheet(); try { await rpc('set_interests', { p_tags: [...(profTags || [])] }); ST = await rpc('set_gender', { p_gender: pickedGender }); route(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]]);
+  [['Evet, devam et', async () => { closeSheet(); try { await rpc('set_interests', { p_tags: [...(profTags || [])] }); await rpc('set_intent', { p_intent: pickedIntent }); ST = await rpc('set_gender', { p_gender: pickedGender }); route(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]]);
 
 // ---------- Arama ----------
 let savedR = null; try { savedR = JSON.parse(store.get('tk_wr') || 'null'); } catch {}
@@ -192,6 +214,9 @@ function renderSearch() {
   $('searchGo').disabled = !want.r.size;
   $('daily').textContent = `Bugün kalan eşleşme hakkın: ${p.matches_left} / ${DAILY}`;
   $('myTags').textContent = tagLine(p.interests) || 'Henüz seçmedin. Ortak ilgi alanı olanlarla öncelikli eşleşirsin.';
+  $('myIntentTxt').textContent = intentLong(p.intent) || 'Henüz seçmedin. Seçersen aynı şeyi arayanlarla öncelikli eşleşirsin.';
+  $('liveBar').innerHTML = KL ? `<span>Şu an <b>${KL.online}</b> kişi çevrimiçi</span>` : '';
+  $('liveBar').hidden = !KL;
   renderPushBox(); renderInstallBox();
   renderFriend();
 }
@@ -201,17 +226,71 @@ $('editTags').onclick = () => {
     [['Kaydet', async () => { try { ST = await rpc('set_interests', { p_tags: [...set] }); closeSheet(); renderSearch(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]],
     () => renderTagPicker($('tagEdit'), set));
 };
+$('editIntent').onclick = () => {
+  let cur = ST.profile.intent || null;
+  sheet(`<h3>Burada ne arıyorsun?</h3><p class="muted small">Aynı şeyi arayanlarla öncelikli eşleşirsin. Seçimin, eşleştiğin kişiye de görünür.</p><div class="intents" id="intentEdit"></div>`,
+    [['Kaydet', async () => { if (!cur) return; try { ST = await rpc('set_intent', { p_intent: cur }); closeSheet(); renderSearch(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]],
+    () => renderIntentPicker($('intentEdit'), cur, v => { cur = v; }));
+};
 $('wantRange').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; const r = b.dataset.r; want.r.has(r) ? want.r.delete(r) : want.r.add(r); store.set('tk_wr', JSON.stringify([...want.r])); renderSearch(); });
 function renderFriend() {
-  const box = $('friendBox'), p = ST.profile;
-  if (ST.friend) {
-    box.innerHTML = `<div style="display:flex;gap:10px;align-items:center">${av(ST.friend.nick, 40)}<div><b>${esc(ST.friend.nick)}</b><div class="small muted">${seenText(ST.friend.last_seen, false)}</div></div></div><div class="row"><button class="btn" id="fChat">Sohbet et</button><button class="ghost" id="rmFriend">Çıkar</button></div>`;
-    $('fChat').onclick = async () => { try { const id = await rpc('open_friend_chat'); enterChat(id); } catch (e) { info('Olmadı', errMsg(e)); } };
-    $('rmFriend').onclick = () => sheet(`<h3>Arkadaşlıktan çıkarılsın mı?</h3><p>${esc(ST.friend.nick)} arkadaş listenden çıkar. Yeni bir arkadaş ekleyebilmek için <b>${COOLDOWN_H} saat</b> beklemen gerekir.</p>`,
-      [['Evet, çıkar', async () => { closeSheet(); try { ST = await rpc('remove_friend'); renderSearch(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]]);
-  } else if (p.friend_cooldown_until) {
-    box.innerHTML = `<div><b>Arkadaş hakkın beklemede</b><div class="small muted">Yeni arkadaş ekleyebilirsin: ${esc(new Date(p.friend_cooldown_until).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }))}</div></div>`;
-  } else box.innerHTML = `<div><b>Arkadaş hakkın: 1</b><div class="small muted">Sohbet ettiğin biriyle karşılıklı onayla arkadaş olabilirsin.</div></div>`;
+  const box = $('friendBox'), p = ST.profile, f = ST.friend, k = KL || {};
+  box.classList.toggle('has', !!f);
+  if (!f) {
+    if (p.friend_cooldown_until) box.innerHTML = `<div><b>Arkadaş hakkın beklemede</b><div class="small muted">Yeni arkadaş ekleyebilirsin: ${esc(new Date(p.friend_cooldown_until).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }))}</div></div>`;
+    else box.innerHTML = `<div><b>Arkadaş hakkın: 1</b><div class="small muted">Sohbet ettiğin biriyle karşılıklı onayla arkadaş olabilirsin. Arkadaşın burada, kulisinde durur.</div></div>`;
+    return;
+  }
+  const day = f.since ? Math.floor((Date.now() - new Date(f.since)) / 86400000) + 1 : null;
+  const on = isRecent(f.last_seen);
+  const letters = k.letters || [];
+  const fresh = letters.filter(l => !l.opened).length;
+  const chips = [day ? `Arkadaşlığınızın ${day}. günü` : '', f.intent ? 'Aradığı: ' + intentShort(f.intent) : '', f.common && f.common.length ? 'Ortak: ' + tagLine(f.common) : ''].filter(Boolean);
+  const notes = [];
+  if (k.hearts_new) notes.push(`<div class="fnote">${HEART(22)}<span>${esc(f.nick)} sana kalp gönderdi</span></div>`);
+  if (fresh) notes.push(`<div class="fnote">${ENVELOPE(22)}<span>${fresh === 1 ? 'Açılmamış bir mektubun var' : `${fresh} açılmamış mektubun var`}</span></div>`);
+  else if (k.letter_coming) notes.push(`<div class="small muted">Sana gelen bir mektup yolda, sabah 08.00'de açılacak.</div>`);
+  const pend = k.letter_pending ? new Date(k.letter_pending) : null;
+  box.innerHTML = `
+    <div class="fhead">${av(f.nick, 52)}<div><span class="small muted">Arkadaşın</span><b>${esc(f.nick)}</b><span class="small ${on ? 'on' : 'muted'}">${seenText(f.last_seen, false)}</span></div></div>
+    ${chips.length ? `<div class="fmeta">${chips.map(c => `<span>${esc(c)}</span>`).join('')}</div>` : ''}
+    ${notes.join('')}
+    <div class="facts">
+      <button class="btn" id="fChat">Sohbet et</button>
+      <button class="ghost" id="fHeart" ${k.heart_sent ? 'disabled' : ''}>${HEART()}${k.heart_sent ? 'Kalbin gitti' : 'Kalp gönder'}</button>
+      <button class="ghost" id="fLetter" ${k.letter_sent ? 'disabled' : ''}>${ENVELOPE()}${k.letter_sent ? 'Mektup yolda' : 'Mektup yaz'}</button>
+    </div>
+    ${pend ? `<div class="small muted">Mektubun ${pend.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} sabahı 08.00'de ${esc(f.nick)} için açılacak.</div>` : ''}
+    ${letters.length ? `<div class="letters"><b class="small">Gelen mektuplar</b>${letters.slice(0, 5).map(l => `<button data-letter="${esc(l.id)}" class="${l.opened ? '' : 'new'}">${esc(new Date(l.at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }))}</button>`).join('')}</div>` : ''}
+    <button class="link" id="rmFriend" style="justify-self:start;font-weight:600">Arkadaşlıktan çıkar</button>`;
+  if (k.hearts_new) rpc('seen_hearts').then(() => { if (KL) KL.hearts_new = 0; }).catch(() => {});
+  $('fChat').onclick = async () => { try { const id = await rpc('open_friend_chat'); enterChat(id); } catch (e) { info('Olmadı', errMsg(e)); } };
+  $('fHeart').onclick = async () => { $('fHeart').disabled = true; try { KL = await rpc('send_heart'); renderFriend(); } catch (e) { $('fHeart').disabled = false; info('Olmadı', errMsg(e)); } };
+  $('fLetter').onclick = () => writeLetter(f.nick);
+  box.querySelectorAll('[data-letter]').forEach(b => b.onclick = () => readLetter(b.dataset.letter, f.nick));
+  $('rmFriend').onclick = () => sheet(`<h3>Arkadaşlıktan çıkarılsın mı?</h3><p>${esc(f.nick)} arkadaş listenden çıkar; aranızdaki kalp ve mektuplar da silinir. Yeni bir arkadaş ekleyebilmek için <b>${COOLDOWN_H} saat</b> beklemen gerekir.</p>`,
+    [['Evet, çıkar', async () => { closeSheet(); try { ST = await rpc('remove_friend'); await loadKulis(); renderSearch(); } catch (e) { info('Olmadı', errMsg(e)); } }, 'btn'], ['Vazgeç', closeSheet]]);
+}
+function writeLetter(nick) {
+  const draftKey = 'tk_letter_draft';
+  sheet(`<h3>${esc(nick)} için mektup</h3><p class="muted small">Günde bir mektup yazabilirsin. Mektubun yarın sabah 08.00'de açılabilir olur. Telefon, adres ve hesap bilgileri otomatik gizlenir.</p>
+    <textarea class="letterbox" id="letterTxt" maxlength="${LETTER_MAX}" placeholder="Sevgili ${esc(nick)},"></textarea><p class="small muted" id="letterCnt" style="text-align:end;margin:4px 0 0"></p>`,
+    [['Gönder', async () => {
+      const t = $('letterTxt').value.trim();
+      if (t.length < LETTER_MIN) { $('letterCnt').textContent = `En az ${LETTER_MIN} karakter yaz.`; return; }
+      try { KL = await rpc('send_letter', { p_body: t }); store.set(draftKey, ''); closeSheet(); renderFriend(); } catch (e) { info('Olmadı', errMsg(e)); }
+    }, 'btn'], ['Sonra yazarım', closeSheet]],
+    () => {
+      const ta = $('letterTxt'), cnt = () => { $('letterCnt').textContent = `${ta.value.length} / ${LETTER_MAX}`; store.set(draftKey, ta.value); };
+      ta.value = store.get(draftKey) || ''; ta.oninput = cnt; cnt();
+    });
+}
+async function readLetter(id, nick) {
+  try {
+    const n = await rpc('open_note', { p_id: id });
+    sheet(`<h3>${esc(nick)} sana yazdı</h3><p class="small muted">${esc(new Date(n.at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' }))}</p><div class="letterread">${esc(n.body)}</div>`, [['Kapat', closeSheet, 'btn']]);
+    const l = (KL && KL.letters || []).find(x => x.id === id); if (l && !l.opened) { l.opened = true; renderFriend(); }
+  } catch (e) { info('Olmadı', errMsg(e)); }
 }
 let waitTimer = null;
 $('searchGo').onclick = () => {
@@ -299,7 +378,7 @@ async function pollChat() {
 function renderChat() {
   const c = ST.chat, p = c.partner;
   if (!c.is_friend_chat && !c.my_questions) {
-    $('pAv').innerHTML = av(p.nick); $('pNick').textContent = p.nick; $('pMeta').textContent = `${gName(p.gender)} · ${p.age_range}`;
+    $('pAv').innerHTML = av(p.nick); $('pNick').textContent = p.nick; $('pMeta').textContent = `${gName(p.gender)} · ${p.age_range}` + (p.intent ? ' · ' + intentShort(p.intent) : '');
     $('pTags').textContent = c.common && c.common.length ? 'Ortak ilgi alanlarınız: ' + tagLine(c.common) : (p.interests && p.interests.length ? 'İlgi alanları: ' + tagLine(p.interests) : '');
     if (!$('qlist').children.length) {
       qPicked = [];
@@ -313,7 +392,7 @@ function renderChat() {
   $('qlist').innerHTML = '';
   if (CH) CH.meta = { id: CH.id, nick: p.nick, friendChat: c.is_friend_chat, isFriend: c.is_friend };
   $('cAv').innerHTML = av(p.nick); $('cNick').textContent = p.nick;
-  $('cMeta').textContent = (c.is_friend_chat ? 'Arkadaşın' : `${gName(p.gender)} · ${p.age_range}`) + ' · ' + seenText(p.last_seen, CH && CH.online);
+  $('cMeta').textContent = (c.is_friend_chat ? 'Arkadaşın' : `${gName(p.gender)} · ${p.age_range}` + (p.intent ? ' · ' + intentShort(p.intent) : '')) + ' · ' + seenText(p.last_seen, CH && CH.online);
   $('cMeta').classList.toggle('online', !!(CH && CH.online) || isRecent(p.last_seen));
   { const m = $('cMeta'); delete m.dataset.typing; m.classList.remove('typing-now'); if (CH && CH.typingUntil > Date.now()) setTypingMeta(true); }
   $('cTags').textContent = c.common && c.common.length ? 'Ortak ilgi: ' + tagLine(c.common) : (p.interests && p.interests.length ? 'İlgi alanları: ' + tagLine(p.interests) : '');
@@ -483,6 +562,9 @@ async function homePoll() {
   const hadFriend = ST.friend && ST.friend.nick;
   try { await refresh(); } catch { return; }
   if (ST.chat) { ding('match'); bumpUnread(); return enterChat(ST.chat.id); }
+  const hb = KL ? KL.hearts_new : 0, lb = KL ? (KL.letters || []).length : 0;
+  await loadKulis();
+  if (KL && (KL.hearts_new > hb || (KL.letters || []).length > lb)) { ding(); bumpUnread(); }
   renderSearch();
   if (!hadFriend && ST.friend && likedNicks.has(ST.friend.nick)) { likedNicks.delete(ST.friend.nick); ding('match'); bumpUnread(); info('Karşılıklı!', `${ST.friend.nick} de seninle tekrar konuşmak istedi. Artık arkadaşsınız.`); }
 }
@@ -545,14 +627,14 @@ $('deleteMe').onclick = () => sheet(`<h3>Tüm verilerin silinsin mi?</h3><p>Rumu
 // Hukuki metinler. Veri sorumlusu bilgileri (VS_AD, VS_EPOSTA) yayından önce doldurulur.
 const VS_AD = 'Tek Kalbim (veri sorumlusu bilgisi eklenecek)';
 const VS_EPOSTA = 'iletisim@tekkalbim.com';
-const DOC_DATE = '27 Kasım 2026';
+const DOC_DATE = '29 Kasım 2026';
 const DOCS = {
   kvkk: `<h3>KVKK Aydınlatma Metni</h3><p class="small muted">Son güncelleme: ${DOC_DATE}</p>
 <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun ("KVKK") 10. maddesi ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ uyarınca, Tek Kalbim'i kullanırken kişisel verilerinin nasıl işlendiğini anlatır.</p>
 <h4>1. Veri sorumlusu</h4><p>${VS_AD}. İletişim: ${VS_EPOSTA}</p>
 <h4>2. Hangi verileri işliyoruz?</h4><ul>
-<li><b>Profil bilgileri:</b> sana verilen rumuz, beyan ettiğin cinsiyet, doğum tarihinden hesaplanan yaş aralığı, seçtiğin ilgi alanları, kabul ettiğin metinlerin sürümü ve kabul zamanı. Doğum tarihin yalnızca yaş kontrolü için kullanılır, <b>saklanmaz</b>.</li>
-<li><b>İletişim içerikleri:</b> sohbetlerdeki yazılı mesajlar, seçilen açılış soruları ve cevapları, iki tarafın izniyle gönderilen sesli mesajlar.</li>
+<li><b>Profil bilgileri:</b> sana verilen rumuz, beyan ettiğin cinsiyet, doğum tarihinden hesaplanan yaş aralığı, seçtiğin ilgi alanları, burada ne aradığına dair seçimin (örneğin uzun süreli ilişki ya da arkadaşlık), kabul ettiğin metinlerin sürümü ve kabul zamanı. Doğum tarihin yalnızca yaş kontrolü için kullanılır, <b>saklanmaz</b>.</li>
+<li><b>İletişim içerikleri:</b> sohbetlerdeki yazılı mesajlar, seçilen açılış soruları ve cevapları, iki tarafın izniyle gönderilen sesli mesajlar, arkadaşına gönderdiğin kalp ve mektuplar.</li>
 <li><b>İşlem güvenliği bilgileri:</b> IP adresi, bağlantı tarih ve saatleri, oturum tanımlayıcısı, son görülme zamanı, kayıt ve bağlantı olayları.</li>
 <li><b>Kullanım kayıtları:</b> eşleşmeler, arkadaşlık, sohbet sonu tercihleri, engelleme ve şikayet kayıtları.</li>
 <li><b>Bildirim aboneliği:</b> bildirimleri açarsan cihazının bildirim adresi.</li></ul>
@@ -570,6 +652,7 @@ const DOCS = {
 <li><b>Yetkili kamu kurum ve kuruluşları:</b> yalnızca mevzuatın gerektirdiği hallerde ve resmi talep üzerine.</li></ul>
 <p>Verilerini reklam amacıyla kullanmayız, satmayız ve üçüncü kişilerle paylaşmayız.</p>
 <h4>7. Ne kadar saklıyoruz?</h4><ul>
+<li>Arkadaşına gönderdiğin kalp ve mektuplar arkadaşlık bitince silinir; en fazla 1 yıl saklanır.</li>
 <li>Yazılı ve sesli mesajlar sohbet bitince silinir. Biten sohbetin kalan kaydı 30 gün içinde tamamen silinir.</li>
 <li>Şikayet edilen sohbetler inceleme süresince, inceleme bittikten sonra en fazla 6 ay saklanır.</li>
 <li>IP adresi ve bağlantı kayıtları, 5651 sayılı Kanun gereği 2 yıl saklanır; hesabını silsen de bu süre boyunca tutulur.</li>
