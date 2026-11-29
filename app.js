@@ -5,7 +5,7 @@ const { createClient } = window.supabase;
 // ---------- Sabitler (veritabanıyla aynı olmalı) ----------
 const CONSENT_VERSION = 'v2';
 const RANGES = ['18-29', '30-39', '40+'];
-const DAILY = 10, VOICE_MSGS = 20, VOICE_MAX = 60, COOLDOWN_H = 12;
+const DAILY = 20, VOICE_MSGS = 20, VOICE_MAX = 60, COOLDOWN_H = 12;
 // Sıra önemli: veritabanı soruları numarasıyla tutar. Yeni soru sona eklenir, schema.sql'deki _nq() güncellenir.
 const QS = [
   'Bugün günün nasıl geçti?', 'Şu an ne dinliyorsun?', 'En son izlediğin dizi ya da film?', 'Çay mı kahve mi?',
