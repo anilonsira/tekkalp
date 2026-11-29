@@ -113,7 +113,7 @@ async function showChat(art, chat) {
 }
 async function showLog(user) {
   const rows = await rpc('admin_traffic', { p_user: user });
-  const names = { kayit: 'Kayıt', oturum: 'Bağlantı', yas_engeli: '18 yaş engeli' };
+  const names = { kayit: 'Kayıt', oturum: 'Bağlantı', yas_engeli: '18 yaş engeli', hesap_tasima: 'Hesap başka cihaza taşındı', kod_hatali: 'Hatalı taşıma kodu' };
   sheet(`<h3>Bağlantı kayıtları</h3><p class="small muted">5651 sayılı Kanun gereği saklanan kayıtlar. Yalnızca yetkili makamların resmi talebi üzerine paylaşılır.</p>
     ${rows.length ? `<table class="log"><thead><tr><th>Zaman</th><th>IP</th><th>Olay</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(when(r.at))}</td><td>${esc(r.ip || '-')}</td><td>${esc(names[r.event] || r.event)}</td></tr>`).join('')}</tbody></table>` : '<p>Kayıt yok.</p>'}`,
     [['Kapat', close, 'btn']]);
