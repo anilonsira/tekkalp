@@ -332,14 +332,15 @@ $('moveBtn').onclick = () => sheet(`<h3>Başka cihaza taşı</h3><p>Yeni cihazda
   }, 'btn'], ['Vazgeç', closeSheet]]);
 document.addEventListener('click', e => {
   if (!e.target.closest('[data-claim]')) return;
-  sheet(`<h3>Hesabını bu cihaza getir</h3><p>Eski cihazında kulisin en altındaki <b>Taşıma kodu al</b> düğmesiyle aldığın kodu gir.</p><input type="text" class="codein" id="codeIn" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" style="width:100%"><p class="err" id="codeErr" hidden></p>`,
+  const replace = !!(ST && ST.profile);
+  sheet(`<h3>Hesabını bu cihaza getir</h3><p>Eski cihazında kulisin en altındaki <b>Taşıma kodu al</b> düğmesiyle aldığın kodu gir.</p>${replace ? `<p class="err" style="font-weight:600">Bu cihazdaki şu anki rumuzun (${esc(ST.profile.nick)}) ve onun arkadaşı silinecek, yerine kodun ait olduğu hesap gelecek. Kod yanlışsa hiçbir şey silinmez.</p>` : ''}<input type="text" class="codein" id="codeIn" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" style="width:100%"><p class="err" id="codeErr" hidden></p>`,
     [['Hesabımı getir', async () => {
       const code = $('codeIn').value.trim(); const er = $('codeErr');
       if (code.replace(/[^A-Za-z0-9]/g, '').length !== 12) { er.hidden = false; er.textContent = 'Kod 12 karakter olmalı.'; return; }
       try {
         let { data: { session } } = await sb.auth.getSession();
         if (!session) { const { error } = await sb.auth.signInAnonymously(); if (error) throw error; }
-        const r = await rpc('claim_transfer', { p_code: code });
+        const r = await rpc('claim_transfer', { p_code: code, p_replace: replace });
         if (r && r.error) { er.hidden = false; er.textContent = ERR[r.error] || 'Kod kabul edilmedi.'; return; }
         closeSheet(); await route(); info('Hoş geldin', 'Hesabın bu cihaza taşındı. Eski cihazdaki oturum kapandı.');
       } catch (err) { er.hidden = false; er.textContent = errMsg(err); }
