@@ -50,6 +50,8 @@ const ERR = {
   TOO_MANY_SIGNUPS: 'Bu bağlantıdan bugün çok fazla hesap açıldı. Yarın tekrar dene.',
   ALREADY_TODAY: 'Bunu bugün zaten gönderdin. Yarın yeniden gönderebilirsin.',
   BAD_LETTER: `Mektup en az ${LETTER_MIN}, en fazla ${LETTER_MAX} karakter olabilir.`,
+  BAD_CODE: 'Kod hatalı ya da süresi dolmuş. Eski cihazdan yeni bir kod alıp tekrar dene.', TOO_MANY_TRIES: 'Çok fazla hatalı deneme yapıldı. Bir saat sonra tekrar dene.',
+  HAS_PROFILE: 'Bu cihazda zaten bir hesap var. Kodu kullanmak için önce bu cihazdaki hesabını sil.', NO_PROFILE: 'Önce rumuzunu almalısın.',
   BAD_INTENT: `Ne aradığını listeden seç (en az 1, en fazla ${MAX_INTENTS}).`, NO_INTENT: 'Eşleşme aramadan önce ne aradığını seçmelisin.', NOT_FOUND: 'Bu mektup artık yok.'
 };
 
@@ -155,7 +157,13 @@ async function route() {
   if (!window.__homePoll) window.__homePoll = setInterval(homePoll, 12000);
   try { await refresh(); } catch (e) { return info('Bağlantı sorunu', errMsg(e)); }
   const p = ST.profile;
-  if (!p) return show('s-gate');
+  if (!p) {
+    // Oturum var ama profil yok: hesap başka cihaza taşınmış ya da kayıt yarım kalmış
+    await sb.auth.signOut().catch(() => {});
+    if (store.get('tk_had') === '1') { store.set('tk_had', ''); info('Hesabın bu cihazda değil', 'Hesabın başka bir cihaza taşınmış ya da silinmiş. Yeni bir rumuzla başlayabilir ya da taşıma kodunla hesabını geri getirebilirsin.'); }
+    $('deleteMe').hidden = true; return show('s-intro');
+  }
+  store.set('tk_had', '1');
   if (p.banned_until) { $('bannedTxt').textContent = `Askı bitişi: ${new Date(p.banned_until).toLocaleString('tr-TR')}`; return show('s-banned'); }
   if (!p.gender) { renderProfile(); return show('s-profile'); }
   if (ST.chat) return enterChat(ST.chat.id);
@@ -313,6 +321,30 @@ async function readLetter(id, nick) {
     const l = (KL && KL.letters || []).find(x => x.id === id); if (l && !l.opened) { l.opened = true; renderFriend(); }
   } catch (e) { info('Olmadı', errMsg(e)); }
 }
+// ---------- Hesap taşıma kodu ----------
+$('moveBtn').onclick = () => sheet(`<h3>Başka cihaza taşı</h3><p>Yeni cihazda Tek Kalbim'i aç, <b>Başka cihazda hesabım var</b> bağlantısına dokun ve alacağın kodu gir. Rumuzun, arkadaşın, mektupların ve ayarların taşınır.</p><ul class="small"><li>Kodu kimseyle paylaşma; kodu bilen hesabını alabilir.</li><li>Kod kullanılınca bu cihazdaki oturum kapanır.</li><li>Yeni kod alırsan eskisi geçersiz olur. Kod 30 gün geçerlidir.</li></ul>`,
+  [['Kodumu göster', async () => {
+    try {
+      const r = await rpc('make_transfer_code');
+      sheet(`<h3>Taşıma kodun</h3><div class="tcode" id="tcode">${esc(r.code)}</div><p class="small muted">Son geçerlilik: ${esc(new Date(r.expires_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }))}. Bu kodu bir yere not et ya da kopyala.</p>`,
+        [['Kopyala', async () => { try { await navigator.clipboard.writeText(r.code); $('tcode').insertAdjacentHTML('afterend', '<p class="small" style="text-align:center;margin:0">Kopyalandı.</p>'); } catch { info('Kopyalanamadı', 'Kodu elle not al: ' + r.code); } }, 'btn'], ['Kapat', closeSheet]]);
+    } catch (e) { info('Olmadı', errMsg(e)); }
+  }, 'btn'], ['Vazgeç', closeSheet]]);
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-claim]')) return;
+  sheet(`<h3>Hesabını bu cihaza getir</h3><p>Eski cihazında kulisin en altındaki <b>Taşıma kodu al</b> düğmesiyle aldığın kodu gir.</p><input type="text" class="codein" id="codeIn" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" style="width:100%"><p class="err" id="codeErr" hidden></p>`,
+    [['Hesabımı getir', async () => {
+      const code = $('codeIn').value.trim(); const er = $('codeErr');
+      if (code.replace(/[^A-Za-z0-9]/g, '').length !== 12) { er.hidden = false; er.textContent = 'Kod 12 karakter olmalı.'; return; }
+      try {
+        let { data: { session } } = await sb.auth.getSession();
+        if (!session) { const { error } = await sb.auth.signInAnonymously(); if (error) throw error; }
+        const r = await rpc('claim_transfer', { p_code: code });
+        if (r && r.error) { er.hidden = false; er.textContent = ERR[r.error] || 'Kod kabul edilmedi.'; return; }
+        closeSheet(); await route(); info('Hoş geldin', 'Hesabın bu cihaza taşındı. Eski cihazdaki oturum kapandı.');
+      } catch (err) { er.hidden = false; er.textContent = errMsg(err); }
+    }, 'btn'], ['Vazgeç', closeSheet]], () => $('codeIn').focus());
+});
 // Kulis: Arkadaşım / Yeni biriyle tanış
 let homeMode = store.get('tk_mode');
 const RADAR = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#1f7f78" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4" fill="#1f7f78"/><path d="M12 12 18 6"/></svg>`;
@@ -701,7 +733,7 @@ const DOCS = {
   terms: `<h3>Kullanım Koşulları</h3><p class="small muted">Son güncelleme: ${DOC_DATE}</p>
 <h4>1. Kabul</h4><p>Tek Kalbim'i kullanarak bu koşulları kabul etmiş olursun. Kabul etmiyorsan siteyi kullanma.</p>
 <h4>2. Yaş sınırı</h4><p>Site yalnızca 18 yaş ve üzeri kişiler içindir. Yaşını yanlış beyan ettiği anlaşılan veya 18 yaşından küçük olduğundan şüphelenilen hesaplar, inceleme süresince askıya alınır ve gerekirse kalıcı olarak engellenir.</p>
-<h4>3. Hesapsız ve anonim kullanım</h4><p>Kayıt için ad, telefon veya e-posta istenmez; sana rastgele bir rumuz verilir. Hesabın yalnızca bu cihazdaki tarayıcına bağlıdır. Tarayıcı verilerini silersen ya da başka cihazdan girersen rumuzun ve arkadaşın kaybolur.</p>
+<h4>3. Hesapsız ve anonim kullanım</h4><p>Kayıt için ad, telefon veya e-posta istenmez; sana rastgele bir rumuz verilir. Hesabın yalnızca bu cihazdaki tarayıcına bağlıdır. Tarayıcı verilerini silersen ya da başka cihazdan girersen rumuzun ve arkadaşın kaybolur; bunu önlemek için kulisteki taşıma koduyla hesabını yeni cihaza taşıyabilirsin. Taşıma kodunu kimseyle paylaşma.</p>
 <h4>4. Davranış kuralları</h4><ul>
 <li>Taciz, tehdit, hakaret, nefret söylemi ve ayrımcılık yasaktır.</li>
 <li>Müstehcen, cinsel içerikli veya şiddet içeren mesaj ve ses gönderilemez.</li>
