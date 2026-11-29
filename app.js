@@ -696,13 +696,13 @@ $('deleteMe').onclick = () => sheet(`<h3>Tüm verilerin silinsin mi?</h3><p>Rumu
 
 // ---------- Hukuki metinler ----------
 // Hukuki metinler. Veri sorumlusu bilgileri (VS_AD, VS_EPOSTA) yayından önce doldurulur.
-const VS_AD = 'Tek Kalbim (veri sorumlusu bilgisi eklenecek)';
-const VS_EPOSTA = 'iletisim@tekkalbim.com';
+const VS_AD = 'Anıl Önsıra';
+const VS_EPOSTA = 'anilonsira@gmail.com';
 const DOC_DATE = '29 Kasım 2026';
 const DOCS = {
   kvkk: `<h3>KVKK Aydınlatma Metni</h3><p class="small muted">Son güncelleme: ${DOC_DATE}</p>
 <p>Bu metin, 6698 sayılı Kişisel Verilerin Korunması Kanunu'nun ("KVKK") 10. maddesi ve Aydınlatma Yükümlülüğünün Yerine Getirilmesinde Uyulacak Usul ve Esaslar Hakkında Tebliğ uyarınca, Tek Kalbim'i kullanırken kişisel verilerinin nasıl işlendiğini anlatır.</p>
-<h4>1. Veri sorumlusu</h4><p>${VS_AD}. İletişim: ${VS_EPOSTA}</p>
+<h4>1. Veri sorumlusu</h4><p>${VS_AD} (gerçek kişi). İletişim: ${VS_EPOSTA}</p>
 <h4>2. Hangi verileri işliyoruz?</h4><ul>
 <li><b>Profil bilgileri:</b> sana verilen rumuz, beyan ettiğin cinsiyet, doğum tarihinden hesaplanan yaş aralığı, seçtiğin ilgi alanları, burada ne aradığına dair seçimin (örneğin uzun süreli ilişki ya da arkadaşlık), kabul ettiğin metinlerin sürümü ve kabul zamanı. Doğum tarihin yalnızca yaş kontrolü için kullanılır, <b>saklanmaz</b>.</li>
 <li><b>İletişim içerikleri:</b> sohbetlerdeki yazılı mesajlar, seçilen açılış soruları ve cevapları, iki tarafın izniyle gönderilen sesli mesajlar, arkadaşına gönderdiğin kalp ve mektuplar.</li>
