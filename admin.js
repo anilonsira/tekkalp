@@ -42,7 +42,36 @@ async function boot() {
   let ok = false; try { ok = await rpc('is_admin'); } catch {}
   if (!ok) { $('a-denied').hidden = false; $('deniedTxt').textContent = `Giriş yapan: ${session.user.email}. Yönetici olarak eklenmesi gerekiyor.`; return; }
   $('a-panel').hidden = false;
-  load();
+  load(); renderAdmPush();
+}
+
+// ---------- Şikâyet bildirimleri ----------
+const PUSH_FN = CFG.SUPABASE_URL + '/functions/v1/push';
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function admSub() { try { const r = await navigator.serviceWorker.getRegistration(); return r ? await r.pushManager.getSubscription() : null; } catch { return null; } }
+async function renderAdmPush() {
+  const box = $('admPush');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    box.innerHTML = '<b>Şikâyet bildirimleri</b><span class="small muted">Bu tarayıcı bildirim desteklemiyor. iPhone\'da paneli Safari\'den açıp Paylaş → Ana Ekrana Ekle ile ekledikten sonra oradan açarsan bildirim alabilirsin.</span>';
+    return;
+  }
+  const sub = await admSub();
+  let on = false; if (sub) { try { on = await rpc('admin_push_status', { p_endpoint: sub.endpoint }); } catch {} }
+  box.innerHTML = on
+    ? '<b>Şikâyet bildirimleri açık</b><span class="small muted">Yeni bir şikâyet gelince bu cihaza bildirim gelir.</span>'
+    : '<b>Şikâyet bildirimleri</b><span class="small muted">Yeni bir şikâyet gelince telefonuna bildirim gelsin.</span><button class="btn" id="admPushOn">Bildirimleri aç</button>';
+  if (!on) $('admPushOn').onclick = async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      if (await Notification.requestPermission() !== 'granted') return info('İzin verilmedi', 'Tarayıcı ayarlarından bu site için bildirimlere izin verip tekrar dene.');
+      const { publicKey } = await (await fetch(PUSH_FN)).json();
+      const s = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(publicKey) });
+      const j = s.toJSON();
+      await rpc('admin_save_push', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+      info('Bildirimler açıldı', 'Yeni şikâyetlerde bu cihaza bildirim gelecek.');
+    } catch (e) { info('Bildirimler açılamadı', e.message || ''); }
+    renderAdmPush();
+  };
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_IN' && $('a-login').hidden === false) location.reload(); });
 
