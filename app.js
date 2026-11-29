@@ -829,24 +829,30 @@ function renderInstallBox() {
   };
 }
 
-// ---------- Gece / gündüz teması ----------
-const THEMES = [['auto', 'Otomatik', 'Telefonunun ayarına göre değişir'], ['light', 'Gündüz', 'Hep açık renk'], ['dark', 'Gece', 'Hep koyu renk']];
-const T_ICON = { auto: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/></svg>', light: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', dark: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="currentColor"/></svg>' };
-function applyTheme(t) {
-  if (!T_ICON[t]) t = 'auto';
-  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
-  store.set('tk_theme', t);
-  $('themeBtn').innerHTML = T_ICON[t]; $('themeBtn').title = 'Görünüm: ' + THEMES.find(x => x[0] === t)[1];
-  const metas = document.querySelectorAll('meta[name="theme-color"]');
-  metas.forEach(m => { if (!m.dataset.orig) m.dataset.orig = m.content; m.content = t === 'auto' ? m.dataset.orig : (t === 'dark' ? '#0f2f3a' : '#fffdf9'); });
+// ---------- Gece / gündüz teması: güneş–ay anahtarı ----------
+// Hiç dokunulmadıysa telefonun ayarını izler; dokununca seçim hatırlanır.
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+const isNight = () => (document.documentElement.dataset.theme || (darkMQ.matches ? 'dark' : 'light')) === 'dark';
+function syncThemeBtn() {
+  const n = isNight(), b = $('themeBtn');
+  b.classList.toggle('on', n); b.setAttribute('aria-checked', String(n));
+  b.title = n ? 'Gündüze geç' : 'Geceye geç';
+  const c = n ? '#0f2f3a' : '#fffdf9';
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => { if (!m.dataset.orig) m.dataset.orig = m.content; m.content = document.documentElement.dataset.theme ? c : m.dataset.orig; });
 }
-applyTheme(store.get('tk_theme') || 'auto');
-$('themeBtn').onclick = () => {
-  const cur = store.get('tk_theme') || 'auto';
-  sheet(`<h3>Görünüm</h3><div class="qlist">${THEMES.map(x => `<button class="q themeopt" aria-pressed="${x[0] === cur}" data-t="${x[0]}">${T_ICON[x[0]]}<span><b>${x[1]}</b><br><span class="small muted">${x[2]}</span></span></button>`).join('')}</div>`,
-    [['Kapat', closeSheet]],
-    () => { $('sheet').querySelectorAll('.themeopt').forEach(b => b.onclick = () => { applyTheme(b.dataset.t); closeSheet(); }); });
-};
+function applyTheme(t, anim) {
+  const root = document.documentElement;
+  if (anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    root.classList.add('tanim'); clearTimeout(applyTheme._t);
+    applyTheme._t = setTimeout(() => root.classList.remove('tanim'), 650);
+  }
+  if (t === 'light' || t === 'dark') { root.dataset.theme = t; store.set('tk_theme', t); }
+  else { delete root.dataset.theme; store.set('tk_theme', ''); }
+  syncThemeBtn();
+}
+applyTheme(store.get('tk_theme'));
+darkMQ.addEventListener?.('change', syncThemeBtn);
+$('themeBtn').onclick = () => applyTheme(isNight() ? 'light' : 'dark', true);
 
 // ---------- Başlat ----------
 if (!configured) show('s-setup'); else route().catch(e => info('Bağlantı sorunu', errMsg(e)));

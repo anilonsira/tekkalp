@@ -71,7 +71,7 @@ button{font:inherit;cursor:pointer;min-height:44px;border-radius:14px}
 .friend{margin-top:18px;padding:14px;border:1px dashed var(--line);border-radius:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .veil{position:fixed;left:0;right:0;top:var(--vvt,0px);height:var(--vvh,100dvh);background:rgb(4 20 26/.55);display:none;align-items:flex-end;justify-content:center;z-index:20}
 .veil .sheet{padding-bottom:calc(24px + env(safe-area-inset-bottom));max-height:calc(var(--vvh,100dvh) * .9)}
-.themebtn{position:relative;z-index:6;touch-action:manipulation}
+.themesw{position:relative;z-index:6;touch-action:manipulation}
 .veil.on{display:flex}
 .sheet{background:var(--panel);color:var(--ink);width:min(560px,100%);max-height:88vh;overflow-y:auto;border-radius:24px 24px 0 0;padding:24px}
 .sheet h3{margin-bottom:8px}.sheet h4{margin:16px 0 4px;font-size:16px}
@@ -114,8 +114,25 @@ input[type=date]{font:inherit;font-size:16px;padding:12px 14px;border-radius:14p
 @media(prefers-reduced-motion:reduce){.typing span{animation:none}}
 #cMeta.typing-now{color:var(--teal);font-weight:700}
 .topr{display:flex;gap:8px;align-items:center}
-.themebtn{width:40px;height:40px;min-height:40px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);display:grid;place-items:center;padding:0}
-.themeopt{display:flex;gap:12px;align-items:center}.themeopt svg{flex:none}
+/* Güneş–ay anahtarı: gündüz gökyüzü + bulut, gece lacivert + yıldızlar; topuz kayarak güneşten aya döner */
+.themesw{width:64px;height:34px;min-height:34px;flex:none;border-radius:99px;border:1px solid rgba(13,59,71,.18);padding:0;overflow:hidden;cursor:pointer;background:linear-gradient(180deg,#8fd3f4,#c9ecfb);transition:background .5s,border-color .5s;-webkit-tap-highlight-color:transparent}
+.themesw.on{background:linear-gradient(180deg,#0b1d3a,#1d3b63);border-color:rgba(255,255,255,.18)}
+.themesw:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.tsky{position:absolute;inset:0;pointer-events:none}
+.tsky::before{content:"";position:absolute;left:14px;top:9px;width:2px;height:2px;border-radius:50%;background:#fff;box-shadow:8px 9px 0 0 #fff,17px 2px 0 .5px #fff,4px 15px 0 -.2px #fff,22px 12px 0 0 #fff;opacity:0;transform:translateY(6px);transition:opacity .5s,transform .5s}
+.tsky::after{content:"";position:absolute;right:10px;top:17px;width:10px;height:6px;border-radius:6px;background:#fff;box-shadow:6px -3px 0 1px #fff,11px 0 0 0 #fff;transition:opacity .4s,transform .5s}
+.themesw.on .tsky::before{opacity:1;transform:none}
+.themesw.on .tsky::after{opacity:0;transform:translateX(18px)}
+.knob{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#ffd25e;color:#f08a00;box-shadow:0 2px 5px rgba(0,0,0,.25),inset 0 -2px 0 rgba(0,0,0,.08);display:grid;place-items:center;transition:transform .5s cubic-bezier(.45,1.45,.5,1),background .5s,color .5s}
+.themesw.on .knob{transform:translateX(30px) rotate(360deg);background:#eef2f7;color:#9aa8bd}
+.knob svg{grid-area:1/1;transition:opacity .35s,transform .5s}
+.knob .moon{opacity:0;transform:scale(.4) rotate(-60deg)}
+.themesw.on .knob .sun{opacity:0;transform:scale(.4) rotate(90deg)}
+.themesw.on .knob .moon{opacity:1;transform:none}
+.themesw:active .knob{width:30px}.themesw.on:active .knob{transform:translateX(26px)}
+/* Tema değişirken bütün sayfa renkleri yumuşakça geçer */
+html.tanim body,html.tanim body *:not(.themesw):not(.themesw *){transition:background-color .5s ease,color .5s ease,border-color .5s ease,fill .5s ease,box-shadow .5s ease!important}
+@media (prefers-reduced-motion:reduce){.themesw,.themesw *,.tsky::before,.tsky::after{transition:none!important}}
 .chip:disabled{opacity:.4;cursor:not-allowed}
 .tagline{display:block;color:var(--teal);font-weight:700}
 #cMeta.online::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#22a06b;margin-inline-end:6px;vertical-align:middle}
