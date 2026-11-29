@@ -18,8 +18,8 @@
 <link rel="preload" href="baloo2-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="baloo2-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
 <script>try{var t=localStorage.getItem('tk_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="style.css?v=17">
-<script src="config.js?v=17"></script>
+<link rel="stylesheet" href="style.css?v=18">
+<script src="config.js?v=18"></script>
 </head>
 <body>
 <header class="top"><div class="brand" id="brand" role="link" tabindex="0" aria-label="Ana sayfa" title="Ana sayfa"></div><div class="topr"><button class="themebtn" id="themeBtn" type="button" aria-label="Gece ya da gündüz görünümü"></button><span class="pill" id="topPill">18+</span></div></header>
@@ -32,7 +32,28 @@
   <p>config.js dosyasına Supabase proje adresi ve anon anahtarı yazılmalı.</p>
 </section>
 
+<section class="screen" id="s-intro">
+  <div class="hero">
+    <div class="masks" id="introMasks"></div>
+    <h1>Acele etmeden,<br><span class="accent">tek bir kalbe.</span></h1>
+    <p class="lead">Tek Kalbim, rumuzla tanışılan yavaş ve samimi bir sohbet sitesi. Fotoğraf yok, ad yok, sağa sola kaydırma yok. Sadece sohbet.</p>
+    <button class="btn big" data-go="gate">Hemen başla</button>
+    <p class="small muted center">Ücretsiz · 18 yaş ve üzeri · Hesap açmak gerekmez</p>
+  </div>
+  <div class="feats" id="feats"></div>
+  <h2 class="center" style="margin-top:28px">Nasıl işler?</h2>
+  <ol class="how">
+    <li><b>Rumuzunu al.</b> Doğum tarihini gir, sana sevimli bir hayvan rumuzu verilsin.</li>
+    <li><b>Ne aradığını seç.</b> Evlilik mi, uzun bir ilişki mi, yalnızca arkadaşlık mı? Aynı şeyi arayanlarla eşleş.</li>
+    <li><b>Sorularla tanış.</b> İkiniz de hazır sorulardan seçin; sohbet kendiliğinden açılsın.</li>
+    <li><b>Kalbin kime aitse.</b> Sohbet sonunda ikiniz de isterseniz arkadaş olun. Ama unutma: tek arkadaş hakkın var.</li>
+  </ol>
+  <div class="quote"><p>“Burada kimse kimseyi oyalamaz. Bir sohbet, bir kalp, bir mektup.”</p></div>
+  <button class="btn big" data-go="gate">Rumuzumu al</button>
+</section>
+
 <section class="screen" id="s-gate">
+  <button class="link backlink" data-go="intro">← Tek Kalbim nedir?</button>
   <div class="masks" id="masks"></div>
   <h1>Anonim sohbete hoş geldin</h1>
   <p class="muted">Burada adın yok, sadece sana verilen rumuz var. Başlamadan önce birkaç onay gerekiyor.</p>
@@ -70,13 +91,18 @@
   <div class="nick"><span id="meAv"></span><div><span class="small muted">Rumuzun</span><b id="meNick"></b><span class="small muted" id="meMeta"></span></div></div>
   <p class="small" style="margin:10px 0 0"><b>İlgi alanların:</b> <span id="myTags" class="muted"></span> <button class="link" id="editTags">Düzenle</button></p>
   <p class="small" style="margin:6px 0 0"><b>Aradığın:</b> <span id="myIntentTxt" class="muted"></span> <button class="link" id="editIntent">Değiştir</button></p>
-  <div class="friend" id="friendBox"></div>
-  <h2 style="margin-top:22px">Yeni biriyle tanış</h2>
-  <div class="stack">
+  <div class="modes" id="modes" role="tablist" aria-label="Ne yapmak istersin?">
+    <button role="tab" id="mFriend" data-m="friend" aria-selected="false"><span class="mico" id="mFriendIco"></span><span><b>Arkadaşım</b><small id="mFriendSub"></small></span><i class="mdot" id="mFriendDot" hidden></i></button>
+    <button role="tab" id="mNew" data-m="new" aria-selected="false"><span class="mico" id="mNewIco"></span><span><b>Yeni biriyle tanış</b><small id="mNewSub"></small></span></button>
+  </div>
+  <div id="pFriend" role="tabpanel" aria-labelledby="mFriend"><div class="friend" id="friendBox"></div></div>
+  <div id="pNew" role="tabpanel" aria-labelledby="mNew" hidden>
+  <div class="stack" style="margin-top:14px">
     <div><b>Cinsiyet</b><div class="seg" id="wantGender" style="margin-top:8px"><button aria-pressed="false" data-v="K">Kadın</button><button aria-pressed="false" data-v="E">Erkek</button><button aria-pressed="true" data-v="*">Farketmez</button></div></div>
     <div><b>Yaş aralığı</b> <span class="small muted">(birden fazla seçebilirsin)</span><div class="chips" id="wantRange" style="margin-top:8px"></div></div>
     <p class="small muted" id="daily" style="margin:0"></p>
     <button class="btn" id="searchGo">Eşleşme ara</button>
+  </div>
   </div>
   <div class="pushbox" id="installBox" hidden></div>
   <div class="pushbox" id="pushBox" hidden></div>
@@ -112,7 +138,7 @@
     <button class="ghost" id="tEnd">Sohbeti bitir</button>
   </div>
   <div id="banner"></div>
-  <div class="rule">Telefon, adres, sosyal medya hesabı ve bağlantı paylaşılamaz; otomatik gizlenir.</div>
+  <div class="rule">Telefon, adres, sosyal medya hesabı, bağlantı, küfür ve hakaret otomatik gizlenir.</div>
   <div class="msgs" id="msgs" aria-live="polite"></div>
   <div class="typing" id="typing" hidden aria-label="yazıyor"><span></span><span></span><span></span></div>
   <div class="kbrow"><button type="button" class="kbdown" id="kbDown" hidden aria-label="Klavyeyi kapat" title="Klavyeyi kapat"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="11" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6.5 7.5h.01M10 7.5h.01M14 7.5h.01M17.5 7.5h.01M6.5 11h.01M17.5 11h.01M9.5 11h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8.5 18l3.5 3 3.5-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
@@ -140,8 +166,8 @@
 
 <div class="veil" id="veil"><div class="sheet" role="dialog" aria-modal="true" id="sheet"></div></div>
 
-<script src="supabase.js?v=17"></script>
-<script src="avatar.js?v=17"></script>
-<script type="module" src="app.js?v=17"></script>
+<script src="supabase.js?v=18"></script>
+<script src="avatar.js?v=18"></script>
+<script type="module" src="app.js?v=18"></script>
 </body>
 </html>
